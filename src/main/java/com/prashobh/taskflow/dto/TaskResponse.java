@@ -2,20 +2,31 @@ package com.prashobh.taskflow.dto;
 
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import com.prashobh.taskflow.model.TaskPriority;
+import com.prashobh.taskflow.model.TaskStatus;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 @JsonPropertyOrder({
         "id",
         "title",
-        "completed",
-        "createdAt"
+        "description",
+        "status",
+        "priority",
+        "createdAt",
+        "updatedAt",
+        "dueDate"
 })
 public class TaskResponse {
     private Long id;
     private String title;
-    private boolean completed;
+    private String description;
+    private TaskStatus status;
+    private TaskPriority priority;
     private Instant createdAt;
+    private Instant updatedAt;
+    private LocalDate dueDate;
 
     public TaskResponse(){
     }
@@ -36,12 +47,28 @@ public class TaskResponse {
         this.title = title;
     }
 
-    public boolean isCompleted() {
-        return completed;
+    public String getDescription() {
+        return description;
     }
 
-    public void setCompleted(boolean completed) {
-        this.completed = completed;
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public TaskStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(TaskStatus status) {
+        this.status = status;
+    }
+
+    public TaskPriority getPriority() {
+        return priority;
+    }
+
+    public void setPriority(TaskPriority priority) {
+        this.priority = priority;
     }
 
     public Instant getCreatedAt() {
@@ -50,5 +77,21 @@ public class TaskResponse {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+
+    public LocalDate getDueDate() {
+        return dueDate;
+    }
+
+    public void setDueDate(LocalDate dueDate) {
+        this.dueDate = dueDate;
     }
 }

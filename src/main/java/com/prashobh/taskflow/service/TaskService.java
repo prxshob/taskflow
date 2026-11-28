@@ -50,19 +50,16 @@ public class TaskService {
                 () ->  new TaskNotFoundException(id,"Unable to update!")
         );
 
-        Task Task = mapper.toTask(request);
-
-        var taskWithTitle = repository.findByTitle(Task.getTitle());
+        var taskWithTitle = repository.findByTitle(request.getTitle());
 
         if (taskWithTitle.isPresent() && !taskWithTitle.get().getId().equals(id)) {
-            throw new DuplicateTaskException("Task with title '"+Task.getTitle()+"' already exists!");
+            throw new DuplicateTaskException("Task with title '"+request.getTitle()+"' already exists!");
         }
 
-        existingTask.setTitle(Task.getTitle());
-        existingTask.setCompleted(Task.isCompleted());
+        mapper.updateTask(request,existingTask);
 
-        Task updatedTask = repository.save(existingTask);
-        return mapper.toTaskResponse(updatedTask);
+        repository.flush();
+        return mapper.toTaskResponse(existingTask);
     }
 
 

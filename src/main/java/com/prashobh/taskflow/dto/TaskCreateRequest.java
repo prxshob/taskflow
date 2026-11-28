@@ -1,13 +1,23 @@
 package com.prashobh.taskflow.dto;
 
+import com.prashobh.taskflow.model.TaskPriority;
+import com.prashobh.taskflow.model.TaskStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+
+import java.time.LocalDate;
 
 public class TaskCreateRequest {
     @NotBlank(message = "Title cannot be empty!")
     private String title;
-    @NotNull(message = "Completed Status should be provided!")
-    private Boolean completed;
+
+    private String description;
+
+    private TaskStatus status;
+
+    private TaskPriority priority;
+
+    private LocalDate dueDate;
 
     public TaskCreateRequest() {
     }
@@ -16,15 +26,39 @@ public class TaskCreateRequest {
         return title;
     }
 
-    public Boolean getCompleted() {
-        return completed;
-    }
-
     public void setTitle(String title) {
         this.title = title;
     }
 
-    public void setCompleted(Boolean completed) {
-        this.completed = completed;
+    public String getDescription() {
+        return description;
     }
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public TaskStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(TaskStatus status) {
+        this.status = status;
+    }
+
+    public TaskPriority getPriority() {
+        return priority;
+    }
+
+    public void setPriority(TaskPriority priority) {
+        this.priority = priority;
+    }
+
+    public LocalDate getDueDate() {
+        return dueDate;
+    }
+
+    public void setDueDate(LocalDate dueDate) {
+        this.dueDate = dueDate;
+    }
+
 }
