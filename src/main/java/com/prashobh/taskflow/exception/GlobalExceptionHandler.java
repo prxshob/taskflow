@@ -49,7 +49,7 @@ public class GlobalExceptionHandler {
                 Instant.now(),
                 400,
                 "BAD_REQUEST",
-                "Task ID must be a number",
+                "Invalid value for parameter: " + ex.getName(),
                 List.of(),
                 request.getDescription(false).replace("uri=","")
         ));

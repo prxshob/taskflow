@@ -73,7 +73,12 @@ class TaskControllerTest {
 
         PageResponse<TaskResponse> pageResponse = new PageResponse<>(page);
 
-        when(service.getTasks(any())).thenReturn(pageResponse);
+        when(service.getTasks(
+                any(),
+                any(),
+                any(),
+                any()
+        )).thenReturn(pageResponse);
 
         mockMvc.perform(get("/api/tasks")
                         .param("page", "0")
@@ -99,7 +104,60 @@ class TaskControllerTest {
                 .andExpect(jsonPath("$.first").value(true))
                 .andExpect(jsonPath("$.last").value(false));
 
-        verify(service).getTasks(any());
+        verify(service).getTasks(any(), any(), any(), any());
+    }
+
+    @Test
+    void getTasksAcceptsCombinedFilters() throws Exception {
+        List<TaskResponse> tasks = List.of(
+                response(1L, "Learn JUnit", "Write tests",
+                        TaskStatus.IN_PROGRESS, TaskPriority.HIGH),
+                response(2L, "Learn Mockito", null,
+                        TaskStatus.TODO, TaskPriority.NONE)
+        );
+        Page<TaskResponse> page = new PageImpl<>(
+                tasks,
+                PageRequest.of(0, 2, Sort.by(Sort.Direction.DESC, "createdAt")),
+                5
+        );
+
+        PageResponse<TaskResponse> pageResponse = new PageResponse<>(page);
+
+        when(service.getTasks(any(), any(), any(), any()))
+                .thenReturn(pageResponse);
+
+        mockMvc.perform(get("/api/tasks")
+                        .param("status", "IN_PROGRESS")
+                        .param("priority", "HIGH")
+                        .param("search", "spring")
+                        .param("page", "0")
+                        .param("size", "5"))
+                .andExpect(status().isOk());
+
+        verify(service).getTasks(
+                eq(TaskStatus.IN_PROGRESS),
+                eq(TaskPriority.HIGH),
+                eq("spring"),
+                any(Pageable.class)
+        );
+    }
+
+    @Test
+    void getTasksReturnsBadRequestForInvalidStatus() throws Exception {
+        mockMvc.perform(get("/api/tasks")
+                        .param("status", "INVALID"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void getTasksReturnsBadRequestForInvalidPriority() throws Exception {
+        mockMvc.perform(get("/api/tasks")
+                        .param("priority", "URGENT"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
     }
 
     @Test
@@ -183,7 +241,7 @@ class TaskControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.error").value("BAD_REQUEST"))
-                .andExpect(jsonPath("$.message").value("Task ID must be a number"));
+                .andExpect(jsonPath("$.message").value("Invalid value for parameter: id"));
 
         verifyNoInteractions(service);
     }

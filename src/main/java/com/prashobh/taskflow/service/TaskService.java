@@ -8,7 +8,10 @@ import com.prashobh.taskflow.exception.DuplicateTaskException;
 import com.prashobh.taskflow.exception.TaskNotFoundException;
 import com.prashobh.taskflow.mapper.TaskMapper;
 import com.prashobh.taskflow.model.Task;
+import com.prashobh.taskflow.model.TaskPriority;
+import com.prashobh.taskflow.model.TaskStatus;
 import com.prashobh.taskflow.repository.TaskRepository;
+import com.prashobh.taskflow.specification.TaskSpecification;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,8 +27,19 @@ public class TaskService {
         this.mapper = mapper;
     }
 
-    public PageResponse<TaskResponse> getTasks(Pageable pageable) {
-        Page<Task> taskPage = repository.findAll(pageable);
+    public PageResponse<TaskResponse> getTasks(
+            TaskStatus status,
+            TaskPriority priority,
+            String search,
+            Pageable pageable
+    ) {
+        var specification = TaskSpecification.withFilters(
+                status,
+                priority,
+                search
+        );
+
+        Page<Task> taskPage = repository.findAll(specification, pageable);
 
         Page<TaskResponse> responsePage = taskPage.map(mapper::toTaskResponse);
 

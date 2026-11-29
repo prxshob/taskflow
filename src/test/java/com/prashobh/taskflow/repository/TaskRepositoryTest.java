@@ -4,14 +4,18 @@ package com.prashobh.taskflow.repository;
 import com.prashobh.taskflow.model.Task;
 import com.prashobh.taskflow.model.TaskPriority;
 import com.prashobh.taskflow.model.TaskStatus;
+import com.prashobh.taskflow.specification.TaskSpecification;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -147,5 +151,117 @@ class TaskRepositoryTest {
     @Test
     void findByTitleReturnsEmptyWhenTitleDoesNotExist() {
         assertTrue(repository.findByTitle("This task does not exist").isEmpty());
+    }
+
+    @Test
+    void filtersTasksByStatus() {
+        Task todoTask = new Task("Prepare documentation");
+        todoTask.setStatus(TaskStatus.TODO);
+
+        Task completedTask = new Task("Finish documentation");
+        completedTask.setStatus(TaskStatus.COMPLETED);
+
+        repository.saveAll(List.of(todoTask, completedTask));
+
+        Page<Task> result = repository.findAll(
+                TaskSpecification.withFilters(
+                        TaskStatus.TODO,
+                        null,
+                        null
+                ),
+                PageRequest.of(0, 10)
+        );
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("Prepare documentation", result.getContent().get(0).getTitle());
+    }
+
+    @Test
+    void filtersTasksByPriority() {
+        Task highPriorityTask = new Task("Fix critical bug");
+        highPriorityTask.setPriority(TaskPriority.HIGH);
+
+        Task lowPriorityTask = new Task("Update notes");
+        lowPriorityTask.setPriority(TaskPriority.LOW);
+
+        repository.saveAll(List.of(highPriorityTask, lowPriorityTask));
+
+        Page<Task> result = repository.findAll(
+                TaskSpecification.withFilters(
+                        null,
+                        TaskPriority.HIGH,
+                        null
+                ),
+                PageRequest.of(0, 10)
+        );
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("Fix critical bug", result.getContent().get(0).getTitle());
+    }
+
+    @Test
+    void searchesTaskTitlesIgnoringCase() {
+        Task task = new Task("Learn Spring Boot");
+        repository.save(task);
+
+        Page<Task> result = repository.findAll(
+                TaskSpecification.withFilters(
+                        null,
+                        null,
+                        "sPrInG"
+                ),
+                PageRequest.of(0, 10)
+        );
+
+        assertTrue(result.getContent().stream()
+                .anyMatch(t -> t.getTitle().equals("Learn Spring Boot")));
+    }
+
+    @Test
+    void combinesStatusPriorityAndSearchFilters() {
+        Task matchingTask = new Task("Learn Spring Boot");
+        matchingTask.setStatus(TaskStatus.IN_PROGRESS);
+        matchingTask.setPriority(TaskPriority.HIGH);
+
+        Task wrongStatus = new Task("Learn Spring Security");
+        wrongStatus.setStatus(TaskStatus.COMPLETED);
+        wrongStatus.setPriority(TaskPriority.HIGH);
+
+        Task wrongPriority = new Task("Learn Spring Framework");
+        wrongPriority.setStatus(TaskStatus.IN_PROGRESS);
+        wrongPriority.setPriority(TaskPriority.LOW);
+
+        repository.saveAll(List.of(
+                matchingTask,
+                wrongStatus,
+                wrongPriority
+        ));
+
+        Page<Task> result = repository.findAll(
+                TaskSpecification.withFilters(
+                        TaskStatus.IN_PROGRESS,
+                        TaskPriority.HIGH,
+                        "spring"
+                ),
+                PageRequest.of(0, 10)
+        );
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("Learn Spring Boot", result.getContent().get(0).getTitle());
+    }
+
+    @Test
+    void returnsAllTasksWhenNoFiltersAreProvided() {
+        repository.saveAll(List.of(
+                new Task("Learn Java"),
+                new Task("Learn Spring")
+        ));
+
+        Page<Task> result = repository.findAll(
+                TaskSpecification.withFilters(null, null, null),
+                PageRequest.of(0, 10)
+        );
+
+        assertEquals(2, result.getTotalElements());
     }
 }

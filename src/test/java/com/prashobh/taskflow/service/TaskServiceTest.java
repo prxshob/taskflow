@@ -19,6 +19,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -67,9 +68,15 @@ class TaskServiceTest {
                 5
         );
 
-        when(repository.findAll(pageable)).thenReturn(taskPage);
+        when(repository.findAll(any(Specification.class), eq(pageable)))
+                .thenReturn(taskPage);
 
-        PageResponse<TaskResponse> response = service.getTasks(pageable);
+        PageResponse<TaskResponse> response = service.getTasks(
+                TaskStatus.IN_PROGRESS,
+                TaskPriority.HIGH,
+                "spring",
+                pageable
+        );
 
         assertEquals(2, response.getContent().size());
         assertEquals("Learn Java", response.getContent().get(0).getTitle());
@@ -82,7 +89,7 @@ class TaskServiceTest {
         assertTrue(response.isFirst());
         assertFalse(response.isLast());
 
-        verify(repository).findAll(pageable);
+        verify(repository).findAll(any(Specification.class), eq(pageable));
     }
 
     @Test
@@ -91,9 +98,15 @@ class TaskServiceTest {
 
         Page<Task> emptyPage = Page.empty(pageable);
 
-        when(repository.findAll(pageable)).thenReturn(emptyPage);
+        when(repository.findAll(any(Specification.class), eq(pageable)))
+                .thenReturn(emptyPage);
 
-        PageResponse<TaskResponse> response = service.getTasks(pageable);
+        PageResponse<TaskResponse> response = service.getTasks(
+                TaskStatus.IN_PROGRESS,
+                TaskPriority.HIGH,
+                "spring",
+                pageable
+        );
 
         assertNotNull(response);
         assertTrue(response.getContent().isEmpty());
@@ -102,7 +115,7 @@ class TaskServiceTest {
         assertTrue(response.isFirst());
         assertTrue(response.isLast());
 
-        verify(repository).findAll(pageable);
+        verify(repository).findAll(any(Specification.class), eq(pageable));
     }
 
     @Test

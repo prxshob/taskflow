@@ -4,6 +4,8 @@ import com.prashobh.taskflow.dto.PageResponse;
 import com.prashobh.taskflow.dto.TaskCreateRequest;
 import com.prashobh.taskflow.dto.TaskResponse;
 import com.prashobh.taskflow.dto.TaskUpdateRequest;
+import com.prashobh.taskflow.model.TaskPriority;
+import com.prashobh.taskflow.model.TaskStatus;
 import com.prashobh.taskflow.service.TaskService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
@@ -41,6 +43,9 @@ public class TaskController {
 
     @GetMapping
     public ResponseEntity<PageResponse<TaskResponse>> getTasks(
+            @RequestParam(required = false) TaskStatus status,
+            @RequestParam(required = false) TaskPriority priority,
+            @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
@@ -76,7 +81,7 @@ public class TaskController {
                 Sort.by(sortDirection, sortBy)
         );
 
-        return ResponseEntity.ok(service.getTasks(pageable));
+        return ResponseEntity.ok(service.getTasks(status, priority, search, pageable));
     }
 
     @GetMapping("/{id}")
