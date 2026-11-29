@@ -79,6 +79,21 @@ public class GlobalExceptionHandler {
         ));
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalArgument(
+            IllegalArgumentException ex,
+            WebRequest request
+    ) {
+        return ResponseEntity.badRequest().body(new ErrorResponse(
+                Instant.now(),
+                400,
+                "BAD_REQUEST",
+                ex.getMessage(),
+                List.of(),
+                request.getDescription(false).replace("uri=", "")
+        ));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception ex, WebRequest request){
         return ResponseEntity.internalServerError().body(new ErrorResponse(

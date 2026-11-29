@@ -1,6 +1,7 @@
 
 package com.prashobh.taskflow.controller;
 
+import com.prashobh.taskflow.dto.PageResponse;
 import com.prashobh.taskflow.dto.TaskCreateRequest;
 import com.prashobh.taskflow.dto.TaskResponse;
 import com.prashobh.taskflow.dto.TaskUpdateRequest;
@@ -12,6 +13,7 @@ import com.prashobh.taskflow.service.TaskService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.*;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -55,42 +57,89 @@ class TaskControllerTest {
     }
 
     @Test
-    void getTasksReturnsEmptyList() throws Exception {
-        when(service.getTasks()).thenReturn(List.of());
-
-        mockMvc.perform(get("/api/tasks"))
-                .andExpect(status().isOk())
-                .andExpect(content().json("[]"));
-
-        verify(service).getTasks();
-    }
-
-    @Test
-    void getTasksReturnsListWithTaskDetails() throws Exception {
-        when(service.getTasks()).thenReturn(List.of(
+    void getTasksReturnsPaginatedResponse() throws Exception {
+        List<TaskResponse> tasks = List.of(
                 response(1L, "Learn JUnit", "Write tests",
                         TaskStatus.IN_PROGRESS, TaskPriority.HIGH),
                 response(2L, "Learn Mockito", null,
                         TaskStatus.TODO, TaskPriority.NONE)
-        ));
+        );
 
-        mockMvc.perform(get("/api/tasks"))
+        Page<TaskResponse> page = new PageImpl<>(
+                tasks,
+                PageRequest.of(0, 2, Sort.by(Sort.Direction.DESC, "createdAt")),
+                5
+        );
+
+        PageResponse<TaskResponse> pageResponse = new PageResponse<>(page);
+
+        when(service.getTasks(any())).thenReturn(pageResponse);
+
+        mockMvc.perform(get("/api/tasks")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .param("sortBy", "createdAt")
+                        .param("direction", "desc"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)))
-                .andExpect(jsonPath("$[0].id").value(1))
-                .andExpect(jsonPath("$[0].title").value("Learn JUnit"))
-                .andExpect(jsonPath("$[0].description").value("Write tests"))
-                .andExpect(jsonPath("$[0].status").value("IN_PROGRESS"))
-                .andExpect(jsonPath("$[0].priority").value("HIGH"))
-                .andExpect(jsonPath("$[0].createdAt").exists())
-                .andExpect(jsonPath("$[0].updatedAt").exists())
-                .andExpect(jsonPath("$[0].dueDate").value("2026-12-15"))
-                .andExpect(jsonPath("$[1].title").value("Learn Mockito"))
-                .andExpect(jsonPath("$[1].description").doesNotExist())
-                .andExpect(jsonPath("$[1].status").value("TODO"))
-                .andExpect(jsonPath("$[1].priority").value("NONE"));
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].id").value(1))
+                .andExpect(jsonPath("$.content[0].title").value("Learn JUnit"))
+                .andExpect(jsonPath("$.content[0].description").value("Write tests"))
+                .andExpect(jsonPath("$.content[0].status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.content[0].priority").value("HIGH"))
+                .andExpect(jsonPath("$.content[0].createdAt").exists())
+                .andExpect(jsonPath("$.content[0].updatedAt").exists())
+                .andExpect(jsonPath("$.content[0].dueDate").value("2026-12-15"))
+                .andExpect(jsonPath("$.content[1].title").value("Learn Mockito"))
+                .andExpect(jsonPath("$.content[1].description").doesNotExist())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(5))
+                .andExpect(jsonPath("$.totalPages").value(3))
+                .andExpect(jsonPath("$.first").value(true))
+                .andExpect(jsonPath("$.last").value(false));
 
-        verify(service).getTasks();
+        verify(service).getTasks(any());
+    }
+
+    @Test
+    void getTasksReturnsBadRequestForNegativePage() throws Exception {
+        mockMvc.perform(get("/api/tasks")
+                        .param("page", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void getTasksReturnsBadRequestForInvalidPageSize() throws Exception {
+        mockMvc.perform(get("/api/tasks")
+                        .param("size", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void getTasksReturnsBadRequestForInvalidSortField() throws Exception {
+        mockMvc.perform(get("/api/tasks")
+                        .param("sortBy", "password"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void getTasksReturnsBadRequestForInvalidSortDirection() throws Exception {
+        mockMvc.perform(get("/api/tasks")
+                        .param("direction", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+
+        verifyNoInteractions(service);
     }
 
     @Test

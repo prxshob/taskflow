@@ -1,6 +1,7 @@
 
 package com.prashobh.taskflow.service;
 
+import com.prashobh.taskflow.dto.PageResponse;
 import com.prashobh.taskflow.dto.TaskCreateRequest;
 import com.prashobh.taskflow.dto.TaskResponse;
 import com.prashobh.taskflow.dto.TaskUpdateRequest;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.*;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -47,30 +49,60 @@ class TaskServiceTest {
     }
 
     @Test
-    void returnsAllTasks() {
+    void returnsPaginatedTasks() {
         List<Task> tasks = List.of(
                 taskWithId(1L, "Learn Java"),
                 taskWithId(2L, "Learn Spring")
         );
-        when(repository.findAll()).thenReturn(tasks);
 
-        List<TaskResponse> responses = service.getTasks();
+        Pageable pageable = PageRequest.of(
+                0,
+                2,
+                Sort.by(Sort.Direction.DESC, "createdAt")
+        );
 
-        assertEquals(2, responses.size());
-        assertEquals("Learn Java", responses.get(0).getTitle());
-        assertEquals("Learn Spring", responses.get(1).getTitle());
-        verify(repository).findAll();
+        Page<Task> taskPage = new PageImpl<>(
+                tasks,
+                pageable,
+                5
+        );
+
+        when(repository.findAll(pageable)).thenReturn(taskPage);
+
+        PageResponse<TaskResponse> response = service.getTasks(pageable);
+
+        assertEquals(2, response.getContent().size());
+        assertEquals("Learn Java", response.getContent().get(0).getTitle());
+        assertEquals("Learn Spring", response.getContent().get(1).getTitle());
+
+        assertEquals(0, response.getPage());
+        assertEquals(2, response.getSize());
+        assertEquals(5, response.getTotalElements());
+        assertEquals(3, response.getTotalPages());
+        assertTrue(response.isFirst());
+        assertFalse(response.isLast());
+
+        verify(repository).findAll(pageable);
     }
 
     @Test
-    void returnsEmptyListWhenNoTasksExist() {
-        when(repository.findAll()).thenReturn(List.of());
+    void returnsEmptyPageWhenNoTasksExist() {
+        Pageable pageable = PageRequest.of(0, 10);
 
-        List<TaskResponse> responses = service.getTasks();
+        Page<Task> emptyPage = Page.empty(pageable);
 
-        assertNotNull(responses);
-        assertTrue(responses.isEmpty());
-        verify(repository).findAll();
+        when(repository.findAll(pageable)).thenReturn(emptyPage);
+
+        PageResponse<TaskResponse> response = service.getTasks(pageable);
+
+        assertNotNull(response);
+        assertTrue(response.getContent().isEmpty());
+        assertEquals(0, response.getTotalElements());
+        assertEquals(0, response.getTotalPages());
+        assertTrue(response.isFirst());
+        assertTrue(response.isLast());
+
+        verify(repository).findAll(pageable);
     }
 
     @Test

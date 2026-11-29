@@ -4,6 +4,7 @@ import com.prashobh.taskflow.dto.TaskCreateRequest;
 import com.prashobh.taskflow.dto.TaskResponse;
 import com.prashobh.taskflow.dto.TaskUpdateRequest;
 import com.prashobh.taskflow.model.Task;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -54,10 +55,4 @@ public class TaskMapper {
         return response;
     }
 
-    public List<TaskResponse> toTaskResponseList(List<Task> tasks) {
-
-        return tasks.stream()
-                .map(this::toTaskResponse)
-                .toList();
-    }
 }

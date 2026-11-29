@@ -1,5 +1,6 @@
 package com.prashobh.taskflow.service;
 
+import com.prashobh.taskflow.dto.PageResponse;
 import com.prashobh.taskflow.dto.TaskCreateRequest;
 import com.prashobh.taskflow.dto.TaskResponse;
 import com.prashobh.taskflow.dto.TaskUpdateRequest;
@@ -8,10 +9,10 @@ import com.prashobh.taskflow.exception.TaskNotFoundException;
 import com.prashobh.taskflow.mapper.TaskMapper;
 import com.prashobh.taskflow.model.Task;
 import com.prashobh.taskflow.repository.TaskRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
-
-import java.util.List;
 
 @Service
 public class TaskService {
@@ -23,8 +24,12 @@ public class TaskService {
         this.mapper = mapper;
     }
 
-    public List<TaskResponse>  getTasks(){
-        return mapper.toTaskResponseList(repository.findAll());
+    public PageResponse<TaskResponse> getTasks(Pageable pageable) {
+        Page<Task> taskPage = repository.findAll(pageable);
+
+        Page<TaskResponse> responsePage = taskPage.map(mapper::toTaskResponse);
+
+        return new PageResponse<>(responsePage);
     }
 
     public TaskResponse getTask(Long id){

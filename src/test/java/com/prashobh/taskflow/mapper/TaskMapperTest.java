@@ -131,18 +131,4 @@ class TaskMapperTest {
         assertEquals(TaskPriority.HIGH, task.getPriority());
         assertEquals(LocalDate.of(2026, 12, 20), task.getDueDate());
     }
-
-    @Test
-    void mapsTaskListToResponseList() {
-        Task first = new Task();
-        first.setTitle("First task");
-        Task second = new Task();
-        second.setTitle("Second task");
-
-        var responses = mapper.toTaskResponseList(java.util.List.of(first, second));
-
-        assertEquals(2, responses.size());
-        assertEquals("First task", responses.get(0).getTitle());
-        assertEquals("Second task", responses.get(1).getTitle());
-    }
 }
