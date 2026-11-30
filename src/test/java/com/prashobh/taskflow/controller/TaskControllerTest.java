@@ -1,10 +1,7 @@
 
 package com.prashobh.taskflow.controller;
 
-import com.prashobh.taskflow.dto.PageResponse;
-import com.prashobh.taskflow.dto.TaskCreateRequest;
-import com.prashobh.taskflow.dto.TaskResponse;
-import com.prashobh.taskflow.dto.TaskUpdateRequest;
+import com.prashobh.taskflow.dto.*;
 import com.prashobh.taskflow.exception.TaskNotFoundException;
 import com.prashobh.taskflow.model.TaskPriority;
 import com.prashobh.taskflow.model.TaskStatus;
@@ -360,18 +357,22 @@ class TaskControllerTest {
         mockMvc.perform(put("/api/tasks/99")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {
-                                  "title": "Updated title"
-                                }
-                                """))
+                            {
+                              "title": "Updated title",
+                              "status": "TODO",
+                              "priority": "NONE"
+                            }
+                            """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("TASK_NOT_FOUND"))
                 .andExpect(jsonPath("$.message")
                         .value("Unable to update! Task 99 doesn't exist"));
+
+        verify(service).updateTask(eq(99L), any(TaskUpdateRequest.class));
     }
 
     @Test
-    void createTaskReturnsCreatedWhenTitleAlreadyExists() throws Exception {
+    void createTaskReturnsCreatedWhenTitleIsDuplicate() throws Exception {
         when(service.createTask(any(TaskCreateRequest.class))).thenReturn(
                 response(11L, "Learn Spring", null,
                         TaskStatus.TODO, TaskPriority.NONE)
@@ -389,6 +390,122 @@ class TaskControllerTest {
                 .andExpect(jsonPath("$.title").value("Learn Spring"));
 
         verify(service).createTask(any(TaskCreateRequest.class));
+    }
+
+    @Test
+    void updateTaskReturnsBadRequestWhenRequiredFieldsAreMissing() throws Exception {
+        mockMvc.perform(put("/api/tasks/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                              "title": "Updated title"
+                            }
+                            """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void patchTaskReturnsUpdatedResponse() throws Exception {
+        when(service.patchTask(eq(10L), any(TaskPatchRequest.class)))
+                .thenReturn(response(
+                        10L,
+                        "Updated title",
+                        "Existing description",
+                        TaskStatus.TODO,
+                        TaskPriority.LOW
+                ));
+
+        mockMvc.perform(patch("/api/tasks/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                              "title": "Updated title"
+                            }
+                            """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.title").value("Updated title"))
+                .andExpect(jsonPath("$.description").value("Existing description"))
+                .andExpect(jsonPath("$.status").value("TODO"))
+                .andExpect(jsonPath("$.priority").value("LOW"));
+
+        verify(service).patchTask(eq(10L), any(TaskPatchRequest.class));
+    }
+
+    @Test
+    void patchTaskReturnsUpdatedResponseWhenOnlyStatusIsProvided() throws Exception {
+        when(service.patchTask(eq(10L), any(TaskPatchRequest.class)))
+                .thenReturn(response(
+                        10L,
+                        "Existing title",
+                        "Existing description",
+                        TaskStatus.COMPLETED,
+                        TaskPriority.LOW
+                ));
+
+        mockMvc.perform(patch("/api/tasks/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                              "status": "COMPLETED"
+                            }
+                            """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Existing title"))
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        verify(service).patchTask(eq(10L), any(TaskPatchRequest.class));
+    }
+
+    @Test
+    void patchTaskReturnsBadRequestWhenTitleIsBlank() throws Exception {
+        mockMvc.perform(patch("/api/tasks/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                              "title": "   "
+                            }
+                            """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("BAD_REQUEST"));
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void patchTaskReturnsBadRequestForInvalidStatus() throws Exception {
+        mockMvc.perform(patch("/api/tasks/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                              "status": "INVALID_STATUS"
+                            }
+                            """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void patchTaskReturnsNotFoundWhenTaskDoesNotExist() throws Exception {
+        when(service.patchTask(eq(99L), any(TaskPatchRequest.class)))
+                .thenThrow(new TaskNotFoundException(99L, "Unable to update!"));
+
+        mockMvc.perform(patch("/api/tasks/99")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                              "title": "Updated title"
+                            }
+                            """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("TASK_NOT_FOUND"))
+                .andExpect(jsonPath("$.message")
+                        .value("Unable to update! Task 99 doesn't exist"));
+
+        verify(service).patchTask(eq(99L), any(TaskPatchRequest.class));
     }
 
     @Test

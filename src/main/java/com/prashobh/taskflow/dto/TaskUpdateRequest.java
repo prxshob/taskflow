@@ -8,13 +8,16 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 
 public class TaskUpdateRequest {
+
     @NotBlank(message = "Title cannot be empty!")
     private String title;
 
     private String description;
 
+    @NotNull(message = "Status cannot be null!")
     private TaskStatus status;
 
+    @NotNull(message = "Priority cannot be null!")
     private TaskPriority priority;
 
     private LocalDate dueDate;

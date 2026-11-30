@@ -2,6 +2,7 @@
 package com.prashobh.taskflow.mapper;
 
 import com.prashobh.taskflow.dto.TaskCreateRequest;
+import com.prashobh.taskflow.dto.TaskPatchRequest;
 import com.prashobh.taskflow.dto.TaskResponse;
 import com.prashobh.taskflow.dto.TaskUpdateRequest;
 import com.prashobh.taskflow.model.Task;
@@ -87,7 +88,7 @@ class TaskMapperTest {
     }
 
     @Test
-    void updatesOnlyFieldsProvidedInRequest() {
+    void replacesAllEditableFields() {
         Task task = new Task();
         task.setTitle("Old title");
         task.setDescription("Old description");
@@ -98,37 +99,79 @@ class TaskMapperTest {
         TaskUpdateRequest request = new TaskUpdateRequest();
         request.setTitle("New title");
         request.setDescription("New description");
-        request.setStatus(TaskStatus.IN_PROGRESS);
+        request.setStatus(TaskStatus.COMPLETED);
         request.setPriority(TaskPriority.HIGH);
         request.setDueDate(LocalDate.of(2026, 12, 20));
 
-        mapper.updateTask(request, task);
+        mapper.replaceTask(request, task);
 
         assertEquals("New title", task.getTitle());
         assertEquals("New description", task.getDescription());
-        assertEquals(TaskStatus.IN_PROGRESS, task.getStatus());
+        assertEquals(TaskStatus.COMPLETED, task.getStatus());
         assertEquals(TaskPriority.HIGH, task.getPriority());
         assertEquals(LocalDate.of(2026, 12, 20), task.getDueDate());
     }
 
     @Test
-    void preservesOptionalFieldsWhenTheyAreNullInUpdateRequest() {
+    void replacesNullableFieldsWithNull() {
+        Task task = new Task();
+        task.setTitle("Old title");
+        task.setDescription("Old description");
+        task.setStatus(TaskStatus.TODO);
+        task.setPriority(TaskPriority.LOW);
+        task.setDueDate(LocalDate.of(2026, 12, 1));
+
+        TaskUpdateRequest request = new TaskUpdateRequest();
+        request.setTitle("New title");
+        request.setDescription(null);
+        request.setStatus(TaskStatus.COMPLETED);
+        request.setPriority(TaskPriority.HIGH);
+        request.setDueDate(null);
+
+        mapper.replaceTask(request, task);
+
+        assertNull(task.getDescription());
+        assertNull(task.getDueDate());
+    }
+
+    @Test
+    void patchesOnlyFieldsProvidedInRequest() {
+        Task task = new Task();
+        task.setTitle("Old title");
+        task.setDescription("Existing description");
+        task.setStatus(TaskStatus.TODO);
+        task.setPriority(TaskPriority.LOW);
+        task.setDueDate(LocalDate.of(2026, 12, 1));
+
+        TaskPatchRequest request = new TaskPatchRequest();
+        request.setTitle("New title");
+
+        mapper.patchTask(request, task);
+
+        assertEquals("New title", task.getTitle());
+        assertEquals("Existing description", task.getDescription());
+        assertEquals(TaskStatus.TODO, task.getStatus());
+        assertEquals(TaskPriority.LOW, task.getPriority());
+        assertEquals(LocalDate.of(2026, 12, 1), task.getDueDate());
+    }
+
+    @Test
+    void preservesAllFieldsWhenPatchRequestContainsOnlyNullValues() {
         Task task = new Task();
         task.setTitle("Existing title");
         task.setDescription("Existing description");
-        task.setStatus(TaskStatus.IN_PROGRESS);
-        task.setPriority(TaskPriority.HIGH);
-        task.setDueDate(LocalDate.of(2026, 12, 20));
+        task.setStatus(TaskStatus.TODO);
+        task.setPriority(TaskPriority.MEDIUM);
+        task.setDueDate(LocalDate.of(2026, 12, 1));
 
-        TaskUpdateRequest request = new TaskUpdateRequest();
-        request.setTitle("Updated title");
+        TaskPatchRequest request = new TaskPatchRequest();
 
-        mapper.updateTask(request, task);
+        mapper.patchTask(request, task);
 
-        assertEquals("Updated title", task.getTitle());
+        assertEquals("Existing title", task.getTitle());
         assertEquals("Existing description", task.getDescription());
-        assertEquals(TaskStatus.IN_PROGRESS, task.getStatus());
-        assertEquals(TaskPriority.HIGH, task.getPriority());
-        assertEquals(LocalDate.of(2026, 12, 20), task.getDueDate());
+        assertEquals(TaskStatus.TODO, task.getStatus());
+        assertEquals(TaskPriority.MEDIUM, task.getPriority());
+        assertEquals(LocalDate.of(2026, 12, 1), task.getDueDate());
     }
 }

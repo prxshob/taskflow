@@ -1,9 +1,6 @@
 package com.prashobh.taskflow.controller;
 
-import com.prashobh.taskflow.dto.PageResponse;
-import com.prashobh.taskflow.dto.TaskCreateRequest;
-import com.prashobh.taskflow.dto.TaskResponse;
-import com.prashobh.taskflow.dto.TaskUpdateRequest;
+import com.prashobh.taskflow.dto.*;
 import com.prashobh.taskflow.model.TaskPriority;
 import com.prashobh.taskflow.model.TaskStatus;
 import com.prashobh.taskflow.service.TaskService;
@@ -101,6 +98,15 @@ public class TaskController {
             @Valid @RequestBody TaskUpdateRequest request
     ){
         TaskResponse updatedTask=service.updateTask(id,request);
+        return ResponseEntity.ok(updatedTask);
+    }
+
+    @PatchMapping("/{id}")
+    public ResponseEntity<TaskResponse> patchTask(
+            @PathVariable Long id,
+            @Valid @RequestBody TaskPatchRequest request
+    ) {
+        TaskResponse updatedTask = service.patchTask(id, request);
         return ResponseEntity.ok(updatedTask);
     }
 

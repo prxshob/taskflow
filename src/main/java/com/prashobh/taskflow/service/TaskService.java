@@ -1,9 +1,6 @@
 package com.prashobh.taskflow.service;
 
-import com.prashobh.taskflow.dto.PageResponse;
-import com.prashobh.taskflow.dto.TaskCreateRequest;
-import com.prashobh.taskflow.dto.TaskResponse;
-import com.prashobh.taskflow.dto.TaskUpdateRequest;
+import com.prashobh.taskflow.dto.*;
 import com.prashobh.taskflow.exception.TaskNotFoundException;
 import com.prashobh.taskflow.mapper.TaskMapper;
 import com.prashobh.taskflow.model.Task;
@@ -64,12 +61,24 @@ public class TaskService {
         Task existingTask = repository.findById(id).orElseThrow(
                 () ->  new TaskNotFoundException(id,"Unable to update!")
         );
-        mapper.updateTask(request,existingTask);
+        mapper.replaceTask(request,existingTask);
 
         repository.flush();
         return mapper.toTaskResponse(existingTask);
     }
 
+    @Transactional
+    public TaskResponse patchTask(Long id, TaskPatchRequest request) {
+        Task existingTask = repository.findById(id).orElseThrow(
+                () -> new TaskNotFoundException(id, "Unable to update!")
+        );
+
+        mapper.patchTask(request, existingTask);
+
+        repository.flush();
+
+        return mapper.toTaskResponse(existingTask);
+    }
 
     @Transactional
     public void deleteTask(Long id){

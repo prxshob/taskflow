@@ -130,6 +130,7 @@ class TaskRepositoryTest {
         assertNotNull(updated.getUpdatedAt());
     }
 
+
     @Test
     void deletesTask() {
         Task task = new Task();
@@ -147,15 +148,19 @@ class TaskRepositoryTest {
 
     @Test
     void allowsMultipleTasksWithTheSameTitle() {
+        long initialCount = repository.count();
+
         Task first = new Task("Buy groceries");
         Task second = new Task("Buy groceries");
 
         Task savedFirst = repository.saveAndFlush(first);
         Task savedSecond = repository.saveAndFlush(second);
 
+        assertNotNull(savedFirst.getId());
+        assertNotNull(savedSecond.getId());
         assertNotEquals(savedFirst.getId(), savedSecond.getId());
 
-        assertEquals(2, repository.count());
+        assertEquals(initialCount + 2, repository.count());
     }
 
     @Test

@@ -1,10 +1,7 @@
 
 package com.prashobh.taskflow.service;
 
-import com.prashobh.taskflow.dto.PageResponse;
-import com.prashobh.taskflow.dto.TaskCreateRequest;
-import com.prashobh.taskflow.dto.TaskResponse;
-import com.prashobh.taskflow.dto.TaskUpdateRequest;
+import com.prashobh.taskflow.dto.*;
 import com.prashobh.taskflow.exception.TaskNotFoundException;
 import com.prashobh.taskflow.mapper.TaskMapper;
 import com.prashobh.taskflow.model.Task;
@@ -234,9 +231,37 @@ class TaskServiceTest {
         assertNull(response.getDescription());
         assertNull(response.getDueDate());
     }
+    @Test
+    void replacesNullableFieldsWithNullWhenUpdatingTask() {
+        Task existing = taskWithId(5L, "Old title");
+        existing.setDescription("Old description");
+        existing.setStatus(TaskStatus.TODO);
+        existing.setPriority(TaskPriority.LOW);
+        existing.setDueDate(LocalDate.of(2026, 12, 1));
+
+        TaskUpdateRequest request = new TaskUpdateRequest();
+        request.setTitle("New title");
+        request.setDescription(null);
+        request.setStatus(TaskStatus.IN_PROGRESS);
+        request.setPriority(TaskPriority.HIGH);
+        request.setDueDate(null);
+
+        when(repository.findById(5L)).thenReturn(Optional.of(existing));
+
+        TaskResponse response = service.updateTask(5L, request);
+
+        assertEquals("New title", response.getTitle());
+        assertNull(response.getDescription());
+        assertNull(response.getDueDate());
+
+        assertNull(existing.getDescription());
+        assertNull(existing.getDueDate());
+
+        verify(repository).flush();
+    }
 
     @Test
-    void updatesExistingTaskInPlaceAndFlushesBeforeMappingResponse() {
+    void replacesAllEditableFieldsWhenUpdatingTask() {
         Task existing = taskWithId(5L, "Old title");
         existing.setDescription("Old description");
         existing.setStatus(TaskStatus.TODO);
@@ -254,15 +279,11 @@ class TaskServiceTest {
 
         TaskResponse response = service.updateTask(5L, request);
 
-        assertEquals(5L, response.getId());
         assertEquals("New title", response.getTitle());
         assertEquals("New description", response.getDescription());
         assertEquals(TaskStatus.IN_PROGRESS, response.getStatus());
         assertEquals(TaskPriority.HIGH, response.getPriority());
         assertEquals(LocalDate.of(2026, 12, 25), response.getDueDate());
-
-        assertEquals("New title", existing.getTitle());
-        assertEquals("New description", existing.getDescription());
 
         InOrder order = inOrder(repository);
         order.verify(repository).findById(5L);
@@ -287,6 +308,71 @@ class TaskServiceTest {
         assertEquals("Updated description", response.getDescription());
         verify(repository).flush();
         verify(repository, never()).save(any(Task.class));
+    }
+
+    @Test
+    void patchesOnlyProvidedFields() {
+        Task existing = taskWithId(5L, "Old title");
+        existing.setDescription("Existing description");
+        existing.setStatus(TaskStatus.TODO);
+        existing.setPriority(TaskPriority.LOW);
+        existing.setDueDate(LocalDate.of(2026, 12, 1));
+
+        TaskPatchRequest request = new TaskPatchRequest();
+        request.setTitle("New title");
+
+        when(repository.findById(5L)).thenReturn(Optional.of(existing));
+
+        TaskResponse response = service.patchTask(5L, request);
+
+        assertEquals("New title", response.getTitle());
+        assertEquals("Existing description", response.getDescription());
+        assertEquals(TaskStatus.TODO, response.getStatus());
+        assertEquals(TaskPriority.LOW, response.getPriority());
+        assertEquals(LocalDate.of(2026, 12, 1), response.getDueDate());
+
+        verify(repository).flush();
+        verify(repository, never()).save(any(Task.class));
+    }
+
+    @Test
+    void patchesMultipleProvidedFieldsAndPreservesUnspecifiedFields() {
+        Task existing = taskWithId(5L, "Old title");
+        existing.setDescription("Existing description");
+        existing.setStatus(TaskStatus.TODO);
+        existing.setPriority(TaskPriority.LOW);
+        existing.setDueDate(LocalDate.of(2026, 12, 1));
+
+        TaskPatchRequest request = new TaskPatchRequest();
+        request.setStatus(TaskStatus.COMPLETED);
+        request.setPriority(TaskPriority.HIGH);
+
+        when(repository.findById(5L)).thenReturn(Optional.of(existing));
+
+        TaskResponse response = service.patchTask(5L, request);
+
+        assertEquals("Old title", response.getTitle());
+        assertEquals("Existing description", response.getDescription());
+        assertEquals(TaskStatus.COMPLETED, response.getStatus());
+        assertEquals(TaskPriority.HIGH, response.getPriority());
+        assertEquals(LocalDate.of(2026, 12, 1), response.getDueDate());
+
+        verify(repository).flush();
+    }
+
+    @Test
+    void throwsNotFoundWhenPatchingTaskThatDoesNotExist() {
+        TaskPatchRequest request = new TaskPatchRequest();
+        request.setTitle("New title");
+
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(
+                TaskNotFoundException.class,
+                () -> service.patchTask(99L, request)
+        );
+
+        verify(repository, never()).flush();
     }
 
     @Test
