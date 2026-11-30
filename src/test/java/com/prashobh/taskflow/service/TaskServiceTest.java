@@ -5,7 +5,6 @@ import com.prashobh.taskflow.dto.PageResponse;
 import com.prashobh.taskflow.dto.TaskCreateRequest;
 import com.prashobh.taskflow.dto.TaskResponse;
 import com.prashobh.taskflow.dto.TaskUpdateRequest;
-import com.prashobh.taskflow.exception.DuplicateTaskException;
 import com.prashobh.taskflow.exception.TaskNotFoundException;
 import com.prashobh.taskflow.mapper.TaskMapper;
 import com.prashobh.taskflow.model.Task;
@@ -154,7 +153,6 @@ class TaskServiceTest {
         request.setPriority(TaskPriority.HIGH);
         request.setDueDate(LocalDate.of(2026, 12, 20));
 
-        when(repository.findByTitle("Learn Mockito")).thenReturn(Optional.empty());
         when(repository.save(any(Task.class))).thenAnswer(invocation -> {
             Task saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 10L);
@@ -170,8 +168,52 @@ class TaskServiceTest {
         assertEquals(TaskPriority.HIGH, response.getPriority());
         assertEquals(LocalDate.of(2026, 12, 20), response.getDueDate());
 
-        verify(repository).findByTitle("Learn Mockito");
         verify(repository).save(any(Task.class));
+    }
+
+    @Test
+    void createsTasksWithDuplicateTitles() {
+        TaskCreateRequest firstRequest = new TaskCreateRequest();
+        firstRequest.setTitle("Buy groceries");
+
+        TaskCreateRequest secondRequest = new TaskCreateRequest();
+        secondRequest.setTitle("Buy groceries");
+
+        when(repository.save(any(Task.class))).thenAnswer(
+                new org.mockito.stubbing.Answer<Task>() {
+                    private Long nextId = 1L;
+
+                    @Override
+                    public Task answer(
+                            org.mockito.invocation.InvocationOnMock invocation
+                    ) {
+                        Task task = invocation.getArgument(0);
+
+                        ReflectionTestUtils.setField(
+                                task,
+                                "id",
+                                nextId++
+                        );
+
+                        return task;
+                    }
+                }
+        );
+
+        TaskResponse first = service.createTask(firstRequest);
+        TaskResponse second = service.createTask(secondRequest);
+
+        assertEquals("Buy groceries", first.getTitle());
+        assertEquals("Buy groceries", second.getTitle());
+
+        assertNotNull(first.getId());
+        assertNotNull(second.getId());
+        assertNotEquals(first.getId(), second.getId());
+
+        assertEquals(1L, first.getId());
+        assertEquals(2L, second.getId());
+
+        verify(repository, times(2)).save(any(Task.class));
     }
 
     @Test
@@ -179,7 +221,6 @@ class TaskServiceTest {
         TaskCreateRequest request = new TaskCreateRequest();
         request.setTitle("Default values");
 
-        when(repository.findByTitle("Default values")).thenReturn(Optional.empty());
         when(repository.save(any(Task.class))).thenAnswer(invocation -> {
             Task saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 11L);
@@ -192,23 +233,6 @@ class TaskServiceTest {
         assertEquals(TaskPriority.NONE, response.getPriority());
         assertNull(response.getDescription());
         assertNull(response.getDueDate());
-    }
-
-    @Test
-    void rejectsCreateWhenTitleAlreadyExists() {
-        Task existing = taskWithId(1L, "Duplicate");
-        TaskCreateRequest request = new TaskCreateRequest();
-        request.setTitle("Duplicate");
-
-        when(repository.findByTitle("Duplicate")).thenReturn(Optional.of(existing));
-
-        DuplicateTaskException exception = assertThrows(
-                DuplicateTaskException.class,
-                () -> service.createTask(request)
-        );
-
-        assertEquals("Task with title 'Duplicate' already exists!", exception.getMessage());
-        verify(repository, never()).save(any(Task.class));
     }
 
     @Test
@@ -227,7 +251,6 @@ class TaskServiceTest {
         request.setDueDate(LocalDate.of(2026, 12, 25));
 
         when(repository.findById(5L)).thenReturn(Optional.of(existing));
-        when(repository.findByTitle("New title")).thenReturn(Optional.empty());
 
         TaskResponse response = service.updateTask(5L, request);
 
@@ -243,7 +266,6 @@ class TaskServiceTest {
 
         InOrder order = inOrder(repository);
         order.verify(repository).findById(5L);
-        order.verify(repository).findByTitle("New title");
         order.verify(repository).flush();
 
         verify(repository, never()).save(any(Task.class));
@@ -258,38 +280,12 @@ class TaskServiceTest {
         request.setDescription("Updated description");
 
         when(repository.findById(5L)).thenReturn(Optional.of(existing));
-        when(repository.findByTitle("Same title")).thenReturn(Optional.of(existing));
 
         TaskResponse response = service.updateTask(5L, request);
 
         assertEquals("Same title", response.getTitle());
         assertEquals("Updated description", response.getDescription());
         verify(repository).flush();
-        verify(repository, never()).save(any(Task.class));
-    }
-
-    @Test
-    void rejectsUpdateWhenAnotherTaskAlreadyHasTheRequestedTitle() {
-        Task existing = taskWithId(5L, "Current title");
-        Task other = taskWithId(8L, "Requested title");
-
-        TaskUpdateRequest request = new TaskUpdateRequest();
-        request.setTitle("Requested title");
-
-        when(repository.findById(5L)).thenReturn(Optional.of(existing));
-        when(repository.findByTitle("Requested title")).thenReturn(Optional.of(other));
-
-        DuplicateTaskException exception = assertThrows(
-                DuplicateTaskException.class,
-                () -> service.updateTask(5L, request)
-        );
-
-        assertEquals(
-                "Task with title 'Requested title' already exists!",
-                exception.getMessage()
-        );
-        assertEquals("Current title", existing.getTitle());
-        verify(repository, never()).flush();
         verify(repository, never()).save(any(Task.class));
     }
 
@@ -306,7 +302,6 @@ class TaskServiceTest {
         );
 
         assertEquals("Unable to update! Task 99 doesn't exist", exception.getMessage());
-        verify(repository, never()).findByTitle(anyString());
         verify(repository, never()).flush();
     }
 

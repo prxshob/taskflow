@@ -17,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -49,11 +48,7 @@ class TaskRepositoryTest {
         // Force the following lookup to read from the database.
         entityManager.clear();
 
-        Optional<Task> result = repository.findByTitle("Learn Spring Boot JPA");
-
-        assertTrue(result.isPresent());
-
-        Task retrieved = result.orElseThrow();
+        Task retrieved = repository.findById(savedId).orElseThrow();
 
         assertEquals(savedId, retrieved.getId());
         assertEquals("Learn Spring Boot JPA", retrieved.getTitle());
@@ -151,8 +146,16 @@ class TaskRepositoryTest {
     }
 
     @Test
-    void findByTitleReturnsEmptyWhenTitleDoesNotExist() {
-        assertTrue(repository.findByTitle("This task does not exist").isEmpty());
+    void allowsMultipleTasksWithTheSameTitle() {
+        Task first = new Task("Buy groceries");
+        Task second = new Task("Buy groceries");
+
+        Task savedFirst = repository.saveAndFlush(first);
+        Task savedSecond = repository.saveAndFlush(second);
+
+        assertNotEquals(savedFirst.getId(), savedSecond.getId());
+
+        assertEquals(2, repository.count());
     }
 
     @Test

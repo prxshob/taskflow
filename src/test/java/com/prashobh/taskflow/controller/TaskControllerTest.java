@@ -5,7 +5,6 @@ import com.prashobh.taskflow.dto.PageResponse;
 import com.prashobh.taskflow.dto.TaskCreateRequest;
 import com.prashobh.taskflow.dto.TaskResponse;
 import com.prashobh.taskflow.dto.TaskUpdateRequest;
-import com.prashobh.taskflow.exception.DuplicateTaskException;
 import com.prashobh.taskflow.exception.TaskNotFoundException;
 import com.prashobh.taskflow.model.TaskPriority;
 import com.prashobh.taskflow.model.TaskStatus;
@@ -308,26 +307,6 @@ class TaskControllerTest {
         verifyNoInteractions(service);
     }
 
-    @Test
-    void createTaskReturnsConflictWhenTitleAlreadyExists() throws Exception {
-        when(service.createTask(any(TaskCreateRequest.class)))
-                .thenThrow(new DuplicateTaskException(
-                        "Task with title 'Learn Java' already exists!"
-                ));
-
-        mockMvc.perform(post("/api/tasks")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "title": "Learn Java"
-                                }
-                                """))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value(409))
-                .andExpect(jsonPath("$.error").value("CONFLICT"))
-                .andExpect(jsonPath("$.message")
-                        .value("Task with title 'Learn Java' already exists!"));
-    }
 
     @Test
     void updateTaskReturnsUpdatedResponse() throws Exception {
@@ -392,21 +371,24 @@ class TaskControllerTest {
     }
 
     @Test
-    void updateTaskReturnsConflictWhenTitleIsAlreadyUsed() throws Exception {
-        when(service.updateTask(eq(10L), any(TaskUpdateRequest.class)))
-                .thenThrow(new DuplicateTaskException(
-                        "Task with title 'Existing title' already exists!"
-                ));
+    void createTaskReturnsCreatedWhenTitleAlreadyExists() throws Exception {
+        when(service.createTask(any(TaskCreateRequest.class))).thenReturn(
+                response(11L, "Learn Spring", null,
+                        TaskStatus.TODO, TaskPriority.NONE)
+        );
 
-        mockMvc.perform(put("/api/tasks/10")
+        mockMvc.perform(post("/api/tasks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {
-                                  "title": "Existing title"
-                                }
-                                """))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("CONFLICT"));
+                            {
+                              "title": "Learn Spring"
+                            }
+                            """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(11))
+                .andExpect(jsonPath("$.title").value("Learn Spring"));
+
+        verify(service).createTask(any(TaskCreateRequest.class));
     }
 
     @Test

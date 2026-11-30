@@ -4,7 +4,6 @@ import com.prashobh.taskflow.dto.PageResponse;
 import com.prashobh.taskflow.dto.TaskCreateRequest;
 import com.prashobh.taskflow.dto.TaskResponse;
 import com.prashobh.taskflow.dto.TaskUpdateRequest;
-import com.prashobh.taskflow.exception.DuplicateTaskException;
 import com.prashobh.taskflow.exception.TaskNotFoundException;
 import com.prashobh.taskflow.mapper.TaskMapper;
 import com.prashobh.taskflow.model.Task;
@@ -56,9 +55,6 @@ public class TaskService {
     @Transactional
     public TaskResponse createTask(TaskCreateRequest request){
         Task task = mapper.toTask(request);
-        if(repository.findByTitle(task.getTitle()).isPresent()){
-            throw new DuplicateTaskException("Task with title '"+task.getTitle()+"' already exists!");
-        }
         return mapper.toTaskResponse(repository.save(task));
     }
 
@@ -68,13 +64,6 @@ public class TaskService {
         Task existingTask = repository.findById(id).orElseThrow(
                 () ->  new TaskNotFoundException(id,"Unable to update!")
         );
-
-        var taskWithTitle = repository.findByTitle(request.getTitle());
-
-        if (taskWithTitle.isPresent() && !taskWithTitle.get().getId().equals(id)) {
-            throw new DuplicateTaskException("Task with title '"+request.getTitle()+"' already exists!");
-        }
-
         mapper.updateTask(request,existingTask);
 
         repository.flush();

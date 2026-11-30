@@ -67,18 +67,6 @@ public class GlobalExceptionHandler {
         ));
     }
 
-    @ExceptionHandler(DuplicateTaskException.class)
-    public ResponseEntity<ErrorResponse> handleDuplicateTaskException(DuplicateTaskException ex, WebRequest request){
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(
-                Instant.now(),
-                409,
-                "CONFLICT",
-                ex.getMessage(),
-                List.of(),
-                request.getDescription(false).replace("uri=","")
-        ));
-    }
-
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> handleIllegalArgument(
             IllegalArgumentException ex,
