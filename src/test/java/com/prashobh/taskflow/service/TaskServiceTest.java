@@ -1,21 +1,24 @@
+
 package com.prashobh.taskflow.service;
 
-import com.prashobh.taskflow.dto.TaskCreateRequest;
-import com.prashobh.taskflow.dto.TaskResponse;
-import com.prashobh.taskflow.dto.TaskUpdateRequest;
-import com.prashobh.taskflow.exception.DuplicateTaskException;
+import com.prashobh.taskflow.dto.*;
 import com.prashobh.taskflow.exception.TaskNotFoundException;
 import com.prashobh.taskflow.mapper.TaskMapper;
 import com.prashobh.taskflow.model.Task;
+import com.prashobh.taskflow.model.TaskPriority;
+import com.prashobh.taskflow.model.TaskStatus;
 import com.prashobh.taskflow.repository.TaskRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.test.util.ReflectionTestUtils;
 
-import java.time.Instant;
-import java.util.ArrayList;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,343 +26,391 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-public class TaskServiceTest {
+class TaskServiceTest {
+
     @Mock
     private TaskRepository repository;
-    @Mock
-    private TaskMapper mapper;
-    @InjectMocks
-    private TaskService taskService;
 
-    @Test
-    void sucessfullyGetsTasks(){
-        List<Task> tasks = new ArrayList<>();
-        Task task1 = new Task(99L,"Learn SpringBoot",true);
-        Task task2 = new Task(98L,"Learn JUnit",true);
-        Task task3 = new Task(97L,"Learn Mockito",true);
-        tasks.add(task1);
-        tasks.add(task2);
-        tasks.add(task3);
-        List<TaskResponse> responses = new ArrayList<>();
-        TaskResponse response1 = new TaskResponse();
-        response1.setId(99L);
-        response1.setTitle("Learn SpringBoot");
-        response1.setCompleted(true);
-        TaskResponse response2 = new TaskResponse();
-        response2.setId(98L);
-        response2.setTitle("Learn JUnit");
-        response2.setCompleted(true);
-        TaskResponse response3 = new TaskResponse();
-        response3.setId(97L);
-        response3.setTitle("Learn Mockito");
-        response3.setCompleted(true);
+    private TaskService service;
 
-        responses.add(response1);
-        responses.add(response2);
-        responses.add(response3);
-
-
-        when(repository.findAll()).thenReturn(List.copyOf(tasks));
-        when(mapper.toTaskResponseList(tasks)).thenReturn(responses);
-
-        List<TaskResponse> returnResponses = taskService.getTasks();
-
-        assertNotNull(returnResponses);
-        assertEquals(3, returnResponses.size());
-
-        assertEquals(99L, returnResponses.get(0).getId());
-        assertEquals("Learn SpringBoot", returnResponses.get(0).getTitle());
-        assertTrue(returnResponses.get(0).isCompleted());
-        assertEquals(98L, returnResponses.get(1).getId());
-        assertEquals("Learn JUnit", returnResponses.get(1).getTitle());
-        assertTrue(returnResponses.get(1).isCompleted());
-        assertEquals(97L, returnResponses.get(2).getId());
-        assertEquals("Learn Mockito", returnResponses.get(2).getTitle());
-        assertTrue(returnResponses.get(2).isCompleted());
-
-        verify(repository).findAll();
-        verify(mapper).toTaskResponseList(tasks);
-
+    @BeforeEach
+    void setUp() {
+        service = new TaskService(repository, new TaskMapper());
     }
 
-    @Test
-    void returnsEmptyListWhenNoTasksExist(){
-        List<Task> tasks = new ArrayList<>();
-        List<TaskResponse> responses = new ArrayList<>();
-        when(repository.findAll()).thenReturn(tasks);
-        when(mapper.toTaskResponseList(tasks)).thenReturn(responses);
-
-        List<TaskResponse> returnResponses = taskService.getTasks();
-
-        assertNotNull(returnResponses);
-        assertEquals(0, returnResponses.size());
-        assertTrue(returnResponses.isEmpty());
-        verify(repository).findAll();
-        verify(mapper).toTaskResponseList(tasks);
-    }
-
-    @Test
-    void throwsExceptionWhenRetrievingTasksFails(){
-        when(repository.findAll()).thenThrow(new RuntimeException("Database failure!"));
-
-        RuntimeException exception = assertThrows(RuntimeException.class,()->taskService.getTasks());
-
-        assertEquals("Database failure!",exception.getMessage());
-        verify(repository).findAll();
-        verify(mapper,never()).toTaskResponseList(anyList());
-    }
-
-    @Test
-    void successfullyGetsTask(){
-        //Arrange
+    private Task taskWithId(Long id, String title) {
         Task task = new Task();
-        task.setId(99L);
-        task.setTitle("Learn Mockito");
-        task.setCompleted(true);
-        TaskResponse response = new TaskResponse();
-        response.setId(99L);
-        response.setTitle("Learn Mockito");
-        response.setCompleted(true);
-
-        when(repository.findById(99L)).thenReturn(Optional.of(task));
-        when(mapper.toTaskResponse(task)).thenReturn(response);
-        //Act
-        TaskResponse returnResponse = taskService.getTask(99L);
-
-        //Assert
-        assertNotNull(returnResponse);
-        assertEquals(99L,returnResponse.getId());
-        assertEquals("Learn Mockito", returnResponse.getTitle());
-        assertTrue(returnResponse.isCompleted());
-        verify(repository).findById(99L);
-        verify(mapper).toTaskResponse(any(Task.class));
+        ReflectionTestUtils.setField(task, "id", id);
+        task.setTitle(title);
+        return task;
     }
 
     @Test
-    void throwsTaskNotFoundException(){
-        //Arrange
-        when(repository.findById(99L)).thenReturn(Optional.empty());
-        //Act+Assert
-        TaskNotFoundException exception = assertThrows(TaskNotFoundException.class,()->taskService.getTask(99L));
-        assertEquals("Task 99 doesn't exist",exception.getMessage());
-        verify(mapper, never()).toTaskResponse(any(Task.class));
+    void returnsPaginatedTasks() {
+        List<Task> tasks = List.of(
+                taskWithId(1L, "Learn Java"),
+                taskWithId(2L, "Learn Spring")
+        );
+
+        Pageable pageable = PageRequest.of(
+                0,
+                2,
+                Sort.by(Sort.Direction.DESC, "createdAt")
+        );
+
+        Page<Task> taskPage = new PageImpl<>(
+                tasks,
+                pageable,
+                5
+        );
+
+        when(repository.findAll(any(Specification.class), eq(pageable)))
+                .thenReturn(taskPage);
+
+        PageResponse<TaskResponse> response = service.getTasks(
+                TaskStatus.IN_PROGRESS,
+                TaskPriority.HIGH,
+                "spring",
+                pageable
+        );
+
+        assertEquals(2, response.getContent().size());
+        assertEquals("Learn Java", response.getContent().get(0).getTitle());
+        assertEquals("Learn Spring", response.getContent().get(1).getTitle());
+
+        assertEquals(0, response.getPage());
+        assertEquals(2, response.getSize());
+        assertEquals(5, response.getTotalElements());
+        assertEquals(3, response.getTotalPages());
+        assertTrue(response.isFirst());
+        assertFalse(response.isLast());
+
+        verify(repository).findAll(any(Specification.class), eq(pageable));
     }
 
     @Test
-    void successfullyCreatesTask(){
-        //Arrange
-        TaskCreateRequest request = new TaskCreateRequest();
-        request.setTitle("Learn Mockito");
-        request.setCompleted(false);
+    void returnsEmptyPageWhenNoTasksExist() {
+        Pageable pageable = PageRequest.of(0, 10);
 
-        Task task = new Task();
-        task.setTitle("Learn Mockito");
-        task.setCompleted(false);
+        Page<Task> emptyPage = Page.empty(pageable);
 
-        Task savedTask = new Task();
-        savedTask.setId(1L);
-        savedTask.setTitle("Learn Mockito");
-        savedTask.setCompleted(false);
+        when(repository.findAll(any(Specification.class), eq(pageable)))
+                .thenReturn(emptyPage);
 
-        TaskResponse returnResponse = new TaskResponse();
-        returnResponse.setId(1L);
-        returnResponse.setTitle("Learn Mockito");
-        returnResponse.setCompleted(false);
-        returnResponse.setCreatedAt(Instant.now());
+        PageResponse<TaskResponse> response = service.getTasks(
+                TaskStatus.IN_PROGRESS,
+                TaskPriority.HIGH,
+                "spring",
+                pageable
+        );
 
-        when(mapper.toTask(request)).thenReturn(task);
-        when(repository.findByTitle(task.getTitle())).thenReturn(Optional.empty());
-        when(repository.save(task)).thenReturn(savedTask);
-        when(mapper.toTaskResponse(savedTask)).thenReturn(returnResponse);
-
-        //Act
-        TaskResponse response = taskService.createTask(request);
-
-        //Assert
         assertNotNull(response);
-        assertEquals("Learn Mockito",response.getTitle());
-        assertFalse(response.isCompleted());
-        assertEquals(1L,response.getId());
-        verify(repository).save(task);
+        assertTrue(response.getContent().isEmpty());
+        assertEquals(0, response.getTotalElements());
+        assertEquals(0, response.getTotalPages());
+        assertTrue(response.isFirst());
+        assertTrue(response.isLast());
+
+        verify(repository).findAll(any(Specification.class), eq(pageable));
     }
 
     @Test
-    void throwsExceptionWhenTitleAlreadyExists(){
-        //Arrange
-        Task existingTask = new Task();
-        existingTask.setId(1L);
-        existingTask.setTitle("Learn Mockito");
-        existingTask.setCompleted(false);
+    void returnsTaskWhenItExists() {
+        Task task = taskWithId(1L, "Learn Mockito");
+        task.setDescription("Practice mocking");
+        when(repository.findById(1L)).thenReturn(Optional.of(task));
 
-        TaskCreateRequest request = new TaskCreateRequest();
-        request.setTitle("Learn Mockito");
-        request.setCompleted(false);
+        TaskResponse response = service.getTask(1L);
 
-        Task task = new Task();
-        task.setTitle("Learn Mockito");
-        task.setCompleted(false);
-
-        when(mapper.toTask(request)).thenReturn(task);
-        when(repository.findByTitle(task.getTitle())).thenReturn(Optional.of(existingTask));
-
-        //Act+Assert
-        DuplicateTaskException exception = assertThrows(DuplicateTaskException.class, ()->taskService.createTask(request));
-        assertEquals("Task with title 'Learn Mockito' already exists!",exception.getMessage());
-        verify(repository,never()).save(any(Task.class));
+        assertEquals(1L, response.getId());
+        assertEquals("Learn Mockito", response.getTitle());
+        assertEquals("Practice mocking", response.getDescription());
+        verify(repository).findById(1L);
     }
 
     @Test
-    void throwsTaskNotFoundExceptionWhenUpdating(){
-        //Arrange
-        TaskUpdateRequest request = new TaskUpdateRequest();
-        request.setTitle("Learn Mockito");
-        request.setCompleted(false);
+    void throwsNotFoundWhenGettingTaskThatDoesNotExist() {
         when(repository.findById(99L)).thenReturn(Optional.empty());
 
-        //Act+Assert
-        TaskNotFoundException exception = assertThrows(TaskNotFoundException.class,()->taskService.updateTask(99L,request));
-        assertEquals("Unable to update! Task 99 doesn't exist",exception.getMessage());
+        TaskNotFoundException exception = assertThrows(
+                TaskNotFoundException.class,
+                () -> service.getTask(99L)
+        );
+
+        assertEquals("Task 99 doesn't exist", exception.getMessage());
         verify(repository).findById(99L);
-        verify(mapper, never()).toTask(request);
-        verify(mapper,never()).toTaskResponse(any(Task.class));
     }
 
     @Test
-    void throwsDuplicateTaskException(){
-        //arrange
-        TaskUpdateRequest request = new TaskUpdateRequest();
+    void createsTaskWithProvidedFields() {
+        TaskCreateRequest request = new TaskCreateRequest();
         request.setTitle("Learn Mockito");
-        request.setCompleted(false);
-        Task existingTask = new Task();
-        existingTask.setId(99L);
-        existingTask.setTitle("Learn Junit");
-        existingTask.setCompleted(false);
-        Task updateTask = new Task();
-        updateTask.setId(99L);
-        updateTask.setTitle("Learn Mockito");
-        updateTask.setCompleted(false);
-        Task existingTaskWithSameTitle = new Task();
-        existingTaskWithSameTitle.setId(96L);
-        existingTaskWithSameTitle.setTitle("Learn Mockito");
-        existingTaskWithSameTitle.setCompleted(false);
+        request.setDescription("Practice unit testing");
+        request.setStatus(TaskStatus.IN_PROGRESS);
+        request.setPriority(TaskPriority.HIGH);
+        request.setDueDate(LocalDate.of(2026, 12, 20));
 
-        when(repository.findById(99L)).thenReturn(Optional.of(existingTask));
-        when(mapper.toTask(request)).thenReturn(updateTask);
-        when(repository.findByTitle(updateTask.getTitle())).thenReturn(Optional.of(existingTaskWithSameTitle));
-        //act+assert
-        DuplicateTaskException exception = assertThrows(DuplicateTaskException.class, ()->taskService.updateTask(99L,request));
-        assertEquals("Task with title 'Learn Mockito' already exists!",exception.getMessage());
-        verify(repository).findById(99L);
-        verify(mapper).toTask(request);
-        verify(repository).findByTitle(updateTask.getTitle());
-        verify(mapper,never()).toTaskResponse(any(Task.class));
-    }
+        when(repository.save(any(Task.class))).thenAnswer(invocation -> {
+            Task saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 10L);
+            return saved;
+        });
 
-    @Test
-    void successfullyUpdatesTask(){
-        //Arrange
-        TaskUpdateRequest request = new TaskUpdateRequest();
-        request.setTitle("Learn Mockito");
-        request.setCompleted(false);
-        Task existingTask = new Task();
-        existingTask.setId(99L);
-        existingTask.setTitle("Learn Junit");
-        existingTask.setCompleted(false);
-        Task updateTask = new Task();
-        updateTask.setId(99L);
-        updateTask.setTitle("Learn Mockito");
-        updateTask.setCompleted(false);
-        Task updatedTask = new Task();
-        updatedTask.setId(99L);
-        updatedTask.setTitle("Learn Mockito");
-        updatedTask.setCompleted(false);
-        TaskResponse response = new TaskResponse();
-        response.setId(99L);
-        response.setTitle("Learn Mockito");
-        response.setCompleted(false);
+        TaskResponse response = service.createTask(request);
 
-        when(repository.findById(99L)).thenReturn(Optional.of(existingTask));
-        when(mapper.toTask(request)).thenReturn(updateTask);
-        when(repository.findByTitle(updateTask.getTitle())).thenReturn(Optional.empty());
-        when(repository.save(existingTask)).thenReturn(updatedTask);
-        when(mapper.toTaskResponse(updatedTask)).thenReturn(response);
+        assertEquals(10L, response.getId());
+        assertEquals("Learn Mockito", response.getTitle());
+        assertEquals("Practice unit testing", response.getDescription());
+        assertEquals(TaskStatus.IN_PROGRESS, response.getStatus());
+        assertEquals(TaskPriority.HIGH, response.getPriority());
+        assertEquals(LocalDate.of(2026, 12, 20), response.getDueDate());
 
-        //Act
-        TaskResponse returnResponse = taskService.updateTask(99L,request);
-
-        //Assert
-        assertNotNull(returnResponse);
-        assertEquals(99L,returnResponse.getId());
-        assertEquals("Learn Mockito",returnResponse.getTitle());
-        assertFalse(returnResponse.isCompleted());
-        assertEquals("Learn Mockito", existingTask.getTitle());
-        assertFalse(existingTask.isCompleted());
-        verify(repository).findById(99L);
-        verify(mapper).toTask(request);
-        verify(repository).findByTitle(updateTask.getTitle());
         verify(repository).save(any(Task.class));
-        verify(mapper).toTaskResponse(any(Task.class));
     }
 
     @Test
-    void successfullyUpdatesTaskWithSameTitle(){
-        //Arrange
+    void createsTasksWithDuplicateTitles() {
+        TaskCreateRequest firstRequest = new TaskCreateRequest();
+        firstRequest.setTitle("Buy groceries");
+
+        TaskCreateRequest secondRequest = new TaskCreateRequest();
+        secondRequest.setTitle("Buy groceries");
+
+        when(repository.save(any(Task.class))).thenAnswer(
+                new org.mockito.stubbing.Answer<Task>() {
+                    private Long nextId = 1L;
+
+                    @Override
+                    public Task answer(
+                            org.mockito.invocation.InvocationOnMock invocation
+                    ) {
+                        Task task = invocation.getArgument(0);
+
+                        ReflectionTestUtils.setField(
+                                task,
+                                "id",
+                                nextId++
+                        );
+
+                        return task;
+                    }
+                }
+        );
+
+        TaskResponse first = service.createTask(firstRequest);
+        TaskResponse second = service.createTask(secondRequest);
+
+        assertEquals("Buy groceries", first.getTitle());
+        assertEquals("Buy groceries", second.getTitle());
+
+        assertNotNull(first.getId());
+        assertNotNull(second.getId());
+        assertNotEquals(first.getId(), second.getId());
+
+        assertEquals(1L, first.getId());
+        assertEquals(2L, second.getId());
+
+        verify(repository, times(2)).save(any(Task.class));
+    }
+
+    @Test
+    void createsTaskWithDefaultStatusAndPriorityWhenNotProvided() {
+        TaskCreateRequest request = new TaskCreateRequest();
+        request.setTitle("Default values");
+
+        when(repository.save(any(Task.class))).thenAnswer(invocation -> {
+            Task saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 11L);
+            return saved;
+        });
+
+        TaskResponse response = service.createTask(request);
+
+        assertEquals(TaskStatus.TODO, response.getStatus());
+        assertEquals(TaskPriority.NONE, response.getPriority());
+        assertNull(response.getDescription());
+        assertNull(response.getDueDate());
+    }
+    @Test
+    void replacesNullableFieldsWithNullWhenUpdatingTask() {
+        Task existing = taskWithId(5L, "Old title");
+        existing.setDescription("Old description");
+        existing.setStatus(TaskStatus.TODO);
+        existing.setPriority(TaskPriority.LOW);
+        existing.setDueDate(LocalDate.of(2026, 12, 1));
+
         TaskUpdateRequest request = new TaskUpdateRequest();
-        request.setTitle("Learn Mockito");
-        request.setCompleted(false);
-        Task existingTask = new Task();
-        existingTask.setId(99L);
-        existingTask.setTitle("Learn Mockito");
-        existingTask.setCompleted(true);
-        Task updateTask = new Task();
-        updateTask.setId(99L);
-        updateTask.setTitle("Learn Mockito");
-        updateTask.setCompleted(false);
-        Task updatedTask = new Task();
-        updatedTask.setId(99L);
-        updatedTask.setTitle("Learn Mockito");
-        updatedTask.setCompleted(false);
-        TaskResponse response = new TaskResponse();
-        response.setId(99L);
-        response.setTitle("Learn Mockito");
-        response.setCompleted(false);
+        request.setTitle("New title");
+        request.setDescription(null);
+        request.setStatus(TaskStatus.IN_PROGRESS);
+        request.setPriority(TaskPriority.HIGH);
+        request.setDueDate(null);
 
-        when(repository.findById(99L)).thenReturn(Optional.of(existingTask));
-        when(mapper.toTask(request)).thenReturn(updateTask);
-        when(repository.findByTitle(updateTask.getTitle())).thenReturn(Optional.of(existingTask));
-        when(repository.save(existingTask)).thenReturn(updatedTask);
-        when(mapper.toTaskResponse(updatedTask)).thenReturn(response);
+        when(repository.findById(5L)).thenReturn(Optional.of(existing));
 
-        //Act
-        TaskResponse returnResponse = taskService.updateTask(99L,request);
+        TaskResponse response = service.updateTask(5L, request);
 
-        //Assert
-        assertNotNull(returnResponse);
-        assertEquals(99L,returnResponse.getId());
-        assertEquals("Learn Mockito",returnResponse.getTitle());
-        assertFalse(returnResponse.isCompleted());
-        verify(repository).findById(99L);
-        verify(mapper).toTask(request);
-        verify(repository).findByTitle(updateTask.getTitle());
-        verify(repository).save(any(Task.class));
-        verify(mapper).toTaskResponse(any(Task.class));
+        assertEquals("New title", response.getTitle());
+        assertNull(response.getDescription());
+        assertNull(response.getDueDate());
+
+        assertNull(existing.getDescription());
+        assertNull(existing.getDueDate());
+
+        verify(repository).flush();
     }
 
     @Test
-    void successfullyDeletesTask(){
-        when(repository.existsById(99L)).thenReturn(true);
-        taskService.deleteTask(99L);
+    void replacesAllEditableFieldsWhenUpdatingTask() {
+        Task existing = taskWithId(5L, "Old title");
+        existing.setDescription("Old description");
+        existing.setStatus(TaskStatus.TODO);
+        existing.setPriority(TaskPriority.LOW);
+        existing.setDueDate(LocalDate.of(2026, 12, 1));
 
-        verify(repository).existsById(99L);
-        verify(repository).deleteById(99L);
+        TaskUpdateRequest request = new TaskUpdateRequest();
+        request.setTitle("New title");
+        request.setDescription("New description");
+        request.setStatus(TaskStatus.IN_PROGRESS);
+        request.setPriority(TaskPriority.HIGH);
+        request.setDueDate(LocalDate.of(2026, 12, 25));
+
+        when(repository.findById(5L)).thenReturn(Optional.of(existing));
+
+        TaskResponse response = service.updateTask(5L, request);
+
+        assertEquals("New title", response.getTitle());
+        assertEquals("New description", response.getDescription());
+        assertEquals(TaskStatus.IN_PROGRESS, response.getStatus());
+        assertEquals(TaskPriority.HIGH, response.getPriority());
+        assertEquals(LocalDate.of(2026, 12, 25), response.getDueDate());
+
+        InOrder order = inOrder(repository);
+        order.verify(repository).findById(5L);
+        order.verify(repository).flush();
+
+        verify(repository, never()).save(any(Task.class));
     }
 
     @Test
-    void throwsTaskNotFoundExceptionWhenDeleting(){
-        when(repository.existsById(99L)).thenReturn(false);
-        TaskNotFoundException exception = assertThrows(TaskNotFoundException.class,()->taskService.deleteTask(99L));
-        assertEquals("Unable to delete! Task 99 doesn't exist", exception.getMessage());
-        verify(repository).existsById(99L);
-        verify(repository, never()).deleteById(99L);
+    void allowsUpdatingTaskWithoutChangingItsTitle() {
+        Task existing = taskWithId(5L, "Same title");
+
+        TaskUpdateRequest request = new TaskUpdateRequest();
+        request.setTitle("Same title");
+        request.setDescription("Updated description");
+
+        when(repository.findById(5L)).thenReturn(Optional.of(existing));
+
+        TaskResponse response = service.updateTask(5L, request);
+
+        assertEquals("Same title", response.getTitle());
+        assertEquals("Updated description", response.getDescription());
+        verify(repository).flush();
+        verify(repository, never()).save(any(Task.class));
+    }
+
+    @Test
+    void patchesOnlyProvidedFields() {
+        Task existing = taskWithId(5L, "Old title");
+        existing.setDescription("Existing description");
+        existing.setStatus(TaskStatus.TODO);
+        existing.setPriority(TaskPriority.LOW);
+        existing.setDueDate(LocalDate.of(2026, 12, 1));
+
+        TaskPatchRequest request = new TaskPatchRequest();
+        request.setTitle("New title");
+
+        when(repository.findById(5L)).thenReturn(Optional.of(existing));
+
+        TaskResponse response = service.patchTask(5L, request);
+
+        assertEquals("New title", response.getTitle());
+        assertEquals("Existing description", response.getDescription());
+        assertEquals(TaskStatus.TODO, response.getStatus());
+        assertEquals(TaskPriority.LOW, response.getPriority());
+        assertEquals(LocalDate.of(2026, 12, 1), response.getDueDate());
+
+        verify(repository).flush();
+        verify(repository, never()).save(any(Task.class));
+    }
+
+    @Test
+    void patchesMultipleProvidedFieldsAndPreservesUnspecifiedFields() {
+        Task existing = taskWithId(5L, "Old title");
+        existing.setDescription("Existing description");
+        existing.setStatus(TaskStatus.TODO);
+        existing.setPriority(TaskPriority.LOW);
+        existing.setDueDate(LocalDate.of(2026, 12, 1));
+
+        TaskPatchRequest request = new TaskPatchRequest();
+        request.setStatus(TaskStatus.COMPLETED);
+        request.setPriority(TaskPriority.HIGH);
+
+        when(repository.findById(5L)).thenReturn(Optional.of(existing));
+
+        TaskResponse response = service.patchTask(5L, request);
+
+        assertEquals("Old title", response.getTitle());
+        assertEquals("Existing description", response.getDescription());
+        assertEquals(TaskStatus.COMPLETED, response.getStatus());
+        assertEquals(TaskPriority.HIGH, response.getPriority());
+        assertEquals(LocalDate.of(2026, 12, 1), response.getDueDate());
+
+        verify(repository).flush();
+    }
+
+    @Test
+    void throwsNotFoundWhenPatchingTaskThatDoesNotExist() {
+        TaskPatchRequest request = new TaskPatchRequest();
+        request.setTitle("New title");
+
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(
+                TaskNotFoundException.class,
+                () -> service.patchTask(99L, request)
+        );
+
+        verify(repository, never()).flush();
+    }
+
+    @Test
+    void throwsNotFoundWhenUpdatingTaskThatDoesNotExist() {
+        TaskUpdateRequest request = new TaskUpdateRequest();
+        request.setTitle("New title");
+
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+
+        TaskNotFoundException exception = assertThrows(
+                TaskNotFoundException.class,
+                () -> service.updateTask(99L, request)
+        );
+
+        assertEquals("Unable to update! Task 99 doesn't exist", exception.getMessage());
+        verify(repository, never()).flush();
+    }
+
+    @Test
+    void deletesExistingTask() {
+        when(repository.existsById(7L)).thenReturn(true);
+
+        service.deleteTask(7L);
+
+        verify(repository).existsById(7L);
+        verify(repository).deleteById(7L);
+    }
+
+    @Test
+    void throwsNotFoundWhenDeletingMissingTask() {
+        when(repository.existsById(7L)).thenReturn(false);
+
+        TaskNotFoundException exception = assertThrows(
+                TaskNotFoundException.class,
+                () -> service.deleteTask(7L)
+        );
+
+        assertEquals("Unable to delete! Task 7 doesn't exist", exception.getMessage());
+        verify(repository, never()).deleteById(7L);
     }
 }

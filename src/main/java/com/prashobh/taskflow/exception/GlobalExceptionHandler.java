@@ -49,7 +49,7 @@ public class GlobalExceptionHandler {
                 Instant.now(),
                 400,
                 "BAD_REQUEST",
-                "Task ID must be a number",
+                "Invalid value for parameter: " + ex.getName(),
                 List.of(),
                 request.getDescription(false).replace("uri=","")
         ));
@@ -67,15 +67,18 @@ public class GlobalExceptionHandler {
         ));
     }
 
-    @ExceptionHandler(DuplicateTaskException.class)
-    public ResponseEntity<ErrorResponse> handleDuplicateTaskException(DuplicateTaskException ex, WebRequest request){
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorResponse(
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalArgument(
+            IllegalArgumentException ex,
+            WebRequest request
+    ) {
+        return ResponseEntity.badRequest().body(new ErrorResponse(
                 Instant.now(),
-                409,
-                "CONFLICT",
+                400,
+                "BAD_REQUEST",
                 ex.getMessage(),
                 List.of(),
-                request.getDescription(false).replace("uri=","")
+                request.getDescription(false).replace("uri=", "")
         ));
     }
 

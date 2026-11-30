@@ -1,17 +1,17 @@
 package com.prashobh.taskflow.service;
 
-import com.prashobh.taskflow.dto.TaskCreateRequest;
-import com.prashobh.taskflow.dto.TaskResponse;
-import com.prashobh.taskflow.dto.TaskUpdateRequest;
-import com.prashobh.taskflow.exception.DuplicateTaskException;
+import com.prashobh.taskflow.dto.*;
 import com.prashobh.taskflow.exception.TaskNotFoundException;
 import com.prashobh.taskflow.mapper.TaskMapper;
 import com.prashobh.taskflow.model.Task;
+import com.prashobh.taskflow.model.TaskPriority;
+import com.prashobh.taskflow.model.TaskStatus;
 import com.prashobh.taskflow.repository.TaskRepository;
+import com.prashobh.taskflow.specification.TaskSpecification;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
-
-import java.util.List;
 
 @Service
 public class TaskService {
@@ -23,8 +23,23 @@ public class TaskService {
         this.mapper = mapper;
     }
 
-    public List<TaskResponse>  getTasks(){
-        return mapper.toTaskResponseList(repository.findAll());
+    public PageResponse<TaskResponse> getTasks(
+            TaskStatus status,
+            TaskPriority priority,
+            String search,
+            Pageable pageable
+    ) {
+        var specification = TaskSpecification.withFilters(
+                status,
+                priority,
+                search
+        );
+
+        Page<Task> taskPage = repository.findAll(specification, pageable);
+
+        Page<TaskResponse> responsePage = taskPage.map(mapper::toTaskResponse);
+
+        return new PageResponse<>(responsePage);
     }
 
     public TaskResponse getTask(Long id){
@@ -37,9 +52,6 @@ public class TaskService {
     @Transactional
     public TaskResponse createTask(TaskCreateRequest request){
         Task task = mapper.toTask(request);
-        if(repository.findByTitle(task.getTitle()).isPresent()){
-            throw new DuplicateTaskException("Task with title '"+task.getTitle()+"' already exists!");
-        }
         return mapper.toTaskResponse(repository.save(task));
     }
 
@@ -49,22 +61,24 @@ public class TaskService {
         Task existingTask = repository.findById(id).orElseThrow(
                 () ->  new TaskNotFoundException(id,"Unable to update!")
         );
+        mapper.replaceTask(request,existingTask);
 
-        Task Task = mapper.toTask(request);
-
-        var taskWithTitle = repository.findByTitle(Task.getTitle());
-
-        if (taskWithTitle.isPresent() && !taskWithTitle.get().getId().equals(id)) {
-            throw new DuplicateTaskException("Task with title '"+Task.getTitle()+"' already exists!");
-        }
-
-        existingTask.setTitle(Task.getTitle());
-        existingTask.setCompleted(Task.isCompleted());
-
-        Task updatedTask = repository.save(existingTask);
-        return mapper.toTaskResponse(updatedTask);
+        repository.flush();
+        return mapper.toTaskResponse(existingTask);
     }
 
+    @Transactional
+    public TaskResponse patchTask(Long id, TaskPatchRequest request) {
+        Task existingTask = repository.findById(id).orElseThrow(
+                () -> new TaskNotFoundException(id, "Unable to update!")
+        );
+
+        mapper.patchTask(request, existingTask);
+
+        repository.flush();
+
+        return mapper.toTaskResponse(existingTask);
+    }
 
     @Transactional
     public void deleteTask(Long id){
